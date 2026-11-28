@@ -31,7 +31,7 @@ jobs:
   splunk-versions:
     runs-on: ubuntu-latest
     outputs:
-      matrix: ${{ steps.v.outputs.matrix }}
+      newest: ${{ steps.v.outputs.newest }}
       images: ${{ steps.v.outputs.images }}
     steps:
       - id: v
@@ -287,15 +287,13 @@ jobs:
   # LIVE integration: install the built app into a real Splunk (Docker) and run the
   # smoke test that drives the MCP tool REST handlers + AI-config endpoints end-to-end
   # through splunkd — proving the in-Splunk path works, in a clean isolated environment.
-  # On the supported floor (10.4) and the newest 10.6, from the shared versions list.
+  # On the newest Splunk in the shared versions list (10.6 today). Not yet on the
+  # 10.4 floor: the 10.4 image (10.4.6) ships a MongoDB that refuses to start on
+  # the runner's kernel (6.19+, SERVER-121912), and this smoke needs the KV store.
   splunk-integration:
-    name: splunk-integration (${{ matrix.splunk }})
+    name: splunk-integration (${{ needs.splunk-versions.outputs.newest }})
     needs: splunk-versions
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        splunk: ${{ fromJSON(needs.splunk-versions.outputs.matrix) }}
     env:
       SPLUNK_PASSWORD: Chang3d-Integr8-Pw
     steps:
@@ -333,7 +331,7 @@ jobs:
         env:
           # Docker Hub has no floating 10.6 tag: the shared list resolves each
           # version to its image (10.6 -> newest 10.6.x).
-          SPLUNK_IMAGE: splunk/splunk:${{ fromJSON(needs.splunk-versions.outputs.images)[matrix.splunk] }}
+          SPLUNK_IMAGE: splunk/splunk:${{ fromJSON(needs.splunk-versions.outputs.images)[needs.splunk-versions.outputs.newest] }}
         run: |
           echo "Splunk image: $SPLUNK_IMAGE"
           docker run -d --name splunk \
