@@ -120,7 +120,7 @@ verifies itself against AppInspect instead of guessing.
 
 **Requirements**
 
-- Splunk Enterprise 9.x+ (verified on 10.4)
+- Splunk Enterprise 10.4+ (tested on 10.4 and the newest 10.6)
 - An API key from a supported LLM provider to use any AI feature (OpenRouter
   recommended — one key, many models); without a key the app still installs,
   the IDE opens, but AI features are inactive

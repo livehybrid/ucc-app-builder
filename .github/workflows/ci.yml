@@ -26,6 +26,17 @@ concurrency:
   cancel-in-progress: ${{ github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
 
 jobs:
+  # The Splunk versions CI tests come from one file in
+  # livehybrid/deploy-splunk-app-action (splunk-versions.json).
+  splunk-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.v.outputs.matrix }}
+      images: ${{ steps.v.outputs.images }}
+    steps:
+      - id: v
+        uses: livehybrid/deploy-splunk-app-action/splunk-versions@v1
+
   # Fast, hermetic gate: typecheck, lint, unit tests, frontend + server build,
   # and the MCP-server JSON-RPC smoke (no Splunk toolchain / no network).
   build-test:
@@ -276,8 +287,15 @@ jobs:
   # LIVE integration: install the built app into a real Splunk (Docker) and run the
   # smoke test that drives the MCP tool REST handlers + AI-config endpoints end-to-end
   # through splunkd — proving the in-Splunk path works, in a clean isolated environment.
+  # On the supported floor (10.4) and the newest 10.6, from the shared versions list.
   splunk-integration:
+    name: splunk-integration (${{ matrix.splunk }})
+    needs: splunk-versions
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        splunk: ${{ fromJSON(needs.splunk-versions.outputs.matrix) }}
     env:
       SPLUNK_PASSWORD: Chang3d-Integr8-Pw
     steps:
@@ -312,13 +330,18 @@ jobs:
         run: tar czf "$RUNNER_TEMP/ucc_app_builder.tar.gz" -C "$RUNNER_TEMP/uccbuild" ucc_app_builder
 
       - name: Start Splunk (Docker)
+        env:
+          # Docker Hub has no floating 10.6 tag: the shared list resolves each
+          # version to its image (10.6 -> newest 10.6.x).
+          SPLUNK_IMAGE: splunk/splunk:${{ fromJSON(needs.splunk-versions.outputs.images)[matrix.splunk] }}
         run: |
+          echo "Splunk image: $SPLUNK_IMAGE"
           docker run -d --name splunk \
             -p 8089:8089 \
             -e SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com \
             -e SPLUNK_START_ARGS=--accept-license \
             -e SPLUNK_PASSWORD="$SPLUNK_PASSWORD" \
-            splunk/splunk:latest
+            "$SPLUNK_IMAGE"
           echo "Waiting for splunkd to become healthy…"
           for i in $(seq 1 60); do
             code=$(curl -k -s -o /dev/null -w "%{http_code}" -u "admin:$SPLUNK_PASSWORD" \
@@ -474,4 +497,4 @@ jobs:
     needs: [build-test, loop-smoke, splunk-app, official-appinspect-cloud, splunk-integration, licenses, e2e]
     permissions:
       contents: write
-    uses: livehybrid/deploy-splunk-app-action/.github/workflows/publish.yml@main
+    uses: livehybrid/deploy-splunk-app-action/.github/workflows/publish.yml@v1
