@@ -31,8 +31,9 @@ jobs:
   splunk-versions:
     runs-on: ubuntu-latest
     outputs:
-      newest: ${{ steps.v.outputs.newest }}
+      matrix: ${{ steps.v.outputs.matrix }}
       images: ${{ steps.v.outputs.images }}
+      runners: ${{ steps.v.outputs.runners }}
     steps:
       - id: v
         uses: livehybrid/deploy-splunk-app-action/splunk-versions@v1
@@ -287,13 +288,17 @@ jobs:
   # LIVE integration: install the built app into a real Splunk (Docker) and run the
   # smoke test that drives the MCP tool REST handlers + AI-config endpoints end-to-end
   # through splunkd — proving the in-Splunk path works, in a clean isolated environment.
-  # On the newest Splunk in the shared versions list (10.6 today). Not yet on the
-  # 10.4 floor: the 10.4 image (10.4.6) ships a MongoDB that refuses to start on
-  # the runner's kernel (6.19+, SERVER-121912), and this smoke needs the KV store.
+  # On the supported floor (10.4) and the newest 10.6, from the shared versions list.
+  # The runner per version comes from the same list: 10.4's MongoDB KV store, which
+  # this smoke needs, does not start on the ubuntu-24.04 kernel (SERVER-121912).
   splunk-integration:
-    name: splunk-integration (${{ needs.splunk-versions.outputs.newest }})
+    name: splunk-integration (${{ matrix.splunk }})
     needs: splunk-versions
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(needs.splunk-versions.outputs.runners)[matrix.splunk] }}
+    strategy:
+      fail-fast: false
+      matrix:
+        splunk: ${{ fromJSON(needs.splunk-versions.outputs.matrix) }}
     env:
       SPLUNK_PASSWORD: Chang3d-Integr8-Pw
     steps:
@@ -331,7 +336,7 @@ jobs:
         env:
           # Docker Hub has no floating 10.6 tag: the shared list resolves each
           # version to its image (10.6 -> newest 10.6.x).
-          SPLUNK_IMAGE: splunk/splunk:${{ fromJSON(needs.splunk-versions.outputs.images)[needs.splunk-versions.outputs.newest] }}
+          SPLUNK_IMAGE: splunk/splunk:${{ fromJSON(needs.splunk-versions.outputs.images)[matrix.splunk] }}
         run: |
           echo "Splunk image: $SPLUNK_IMAGE"
           docker run -d --name splunk \
