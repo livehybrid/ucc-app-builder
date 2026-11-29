@@ -33,6 +33,7 @@ Thumbs.db
 # TypeScript
 *.tsbuildinfo
 # Root config declaration artifacts emitted by `tsc -b`
+/vite.config.js
 /vite.config.d.ts
 /vite.config.node.d.ts
 

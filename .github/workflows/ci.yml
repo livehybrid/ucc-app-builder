@@ -478,6 +478,20 @@ jobs:
           E2E_PORT: '5273'
         run: npm run test:e2e
 
+      - name: Run e2e tests against the production bundle
+        # The Splunk app ships `npm run build`'s bundle (build_ui.sh), not the dev
+        # server's modules, so the same hermetic suite also runs against
+        # `vite preview` of dist/. Vite 8's CJS interop broke every page of the
+        # bundle while the build itself stayed green.
+        env:
+          E2E_SKIP_WEBSERVER: '1'
+          E2E_BASE_URL: 'http://localhost:5274'
+        run: |
+          npm run build
+          npx vite preview --port 5274 --strictPort &
+          for i in $(seq 1 30); do curl -fs http://localhost:5274/ >/dev/null && break; sleep 1; done
+          npm run test:e2e
+
       - name: Upload Playwright report
         if: always()
         uses: actions/upload-artifact@v7
