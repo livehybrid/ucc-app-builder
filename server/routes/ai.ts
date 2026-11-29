@@ -231,7 +231,7 @@ router.post('/ai/chat', async (req: Request, res: Response) => {
         'HTTP-Referer': 'https://splunk.engineer',
         'X-Title': 'UCCBuilder',
       },
-      body: JSON.stringify(req.body),
+      body: JSON.stringify(req.body ?? {}),
     });
 
     if (wantsStream && response.ok && response.body) {
