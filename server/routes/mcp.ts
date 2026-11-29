@@ -93,7 +93,7 @@ router.post('/mcp/build_engine', async (req: Request, res: Response) => {
   }
 });
 
-router.post('/mcp/:tool', async (req: Request, res: Response) => {
+router.post('/mcp/:tool', async (req: Request<{ tool: string }>, res: Response) => {
   await run(req.params.tool, (req.body ?? {}) as Record<string, unknown>, res);
 });
 

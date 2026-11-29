@@ -12,6 +12,7 @@ import { uccSchemaRouter } from './routes/uccSchema.js';
 import { mcpRouter } from './routes/mcp.js';
 import { emulateRouter } from './routes/emulate.js';
 import { generateRouter } from './routes/generate.js';
+import { listen } from './utils/listen.js';
 
 // Load .env from app root first, then workspace root (if present).
 dotenv.config({ path: path.resolve(process.cwd(), '.env') });
@@ -54,7 +55,7 @@ app.post('/api/github/device/code', async (req, res) => {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify(req.body),
+      body: JSON.stringify(req.body ?? {}),
     });
     const data = await response.json();
     res.status(response.status).json(data);
@@ -72,7 +73,7 @@ app.post('/api/github/login/oauth/access_token', async (req, res) => {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify(req.body),
+      body: JSON.stringify(req.body ?? {}),
     });
     const data = await response.json();
     res.status(response.status).json(data);
@@ -100,7 +101,12 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   res.status(500).json({ error: err.message || 'Internal server error' });
 });
 
-app.listen(PORT, () => {
-  console.log(`🚀 UCC App Builder backend running on http://localhost:${PORT}`);
-  console.log(`   Health check: http://localhost:${PORT}/api/health`);
-});
+listen(app, PORT)
+  .then(() => {
+    console.log(`🚀 UCC App Builder backend running on http://localhost:${PORT}`);
+    console.log(`   Health check: http://localhost:${PORT}/api/health`);
+  })
+  .catch((err: NodeJS.ErrnoException) => {
+    console.error(`UCC App Builder backend could not listen on port ${PORT}: ${err.code ?? err.message}`);
+    process.exit(1);
+  });

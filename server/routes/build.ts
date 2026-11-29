@@ -18,7 +18,8 @@ const builds = new Map<string, BuildStatus>();
  */
 router.post('/build', async (req: Request, res: Response) => {
   try {
-    const { files, appId, metadata } = req.body;
+    // Express 5 leaves req.body undefined when the request has no JSON body.
+    const { files, appId, metadata } = req.body ?? {};
 
     if (!files || !Array.isArray(files)) {
       return res.status(400).json({ error: 'Files array is required' });
@@ -53,7 +54,7 @@ router.post('/build', async (req: Request, res: Response) => {
  * GET /api/build/:buildId
  * Get build status and logs
  */
-router.get('/build/:buildId', (req: Request, res: Response) => {
+router.get('/build/:buildId', (req: Request<{ buildId: string }>, res: Response) => {
   const { buildId } = req.params;
   const build = builds.get(buildId);
 
@@ -68,7 +69,7 @@ router.get('/build/:buildId', (req: Request, res: Response) => {
  * GET /api/build/:buildId/download
  * Download the built app package
  */
-router.get('/build/:buildId/download', async (req: Request, res: Response) => {
+router.get('/build/:buildId/download', async (req: Request<{ buildId: string }>, res: Response) => {
   const { buildId } = req.params;
   const build = builds.get(buildId);
 
@@ -113,7 +114,7 @@ router.get('/build/:buildId/download', async (req: Request, res: Response) => {
  */
 router.post('/validate', async (req: Request, res: Response) => {
   try {
-    const { globalConfig } = req.body;
+    const { globalConfig } = req.body ?? {};
 
     if (!globalConfig) {
       return res.status(400).json({ error: 'globalConfig is required' });
