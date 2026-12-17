@@ -30,6 +30,7 @@ jobs:
   # livehybrid/deploy-splunk-app-action (splunk-versions.json).
   splunk-versions:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       matrix: ${{ steps.v.outputs.matrix }}
       images: ${{ steps.v.outputs.images }}
@@ -42,6 +43,7 @@ jobs:
   # and the MCP-server JSON-RPC smoke (no Splunk toolchain / no network).
   build-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -139,6 +141,7 @@ jobs:
   # network. Runs both a config-only add-on and the input-bearing add-on (the §1 fix).
   loop-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -184,6 +187,7 @@ jobs:
   # the Agent SDK's compiled deps (pydantic_core, cffi, …); the app targets x86_64 Splunk.
   splunk-app:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -271,6 +275,7 @@ jobs:
     name: official-appinspect-cloud
     needs: splunk-app
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Download built tarball
@@ -295,6 +300,7 @@ jobs:
     name: splunk-integration (${{ matrix.splunk }})
     needs: splunk-versions
     runs-on: ${{ fromJSON(needs.splunk-versions.outputs.runners)[matrix.splunk] }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -396,6 +402,7 @@ jobs:
   # drift is a nudge to re-run the generator, not a hard failure.
   licenses:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -453,6 +460,7 @@ jobs:
   # Loop panel rendering a trace to AppInspect-CLEAN.
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
         with:
