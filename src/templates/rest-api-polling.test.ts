@@ -84,9 +84,13 @@ describe('REST API polling template logging', () => {
 
   it('positive control: the harness reaches the log lines under test', () => {
     expect(logs.ok.join('\n')).toContain('Polling API: https://api.example.com/v1/items');
-    expect(logs.ok.join('\n')).toContain('Successfully collected 1 events from https://api.example.com/v1/items');
+    expect(logs.ok.join('\n')).toContain(
+      'Successfully collected 1 events from https://api.example.com/v1/items'
+    );
     expect(logs.timeout.join('\n')).toContain('timed out');
-    expect(logs.connection.join('\n')).toContain('Connection error for https://api.example.com/v1/items');
+    expect(logs.connection.join('\n')).toContain(
+      'Connection error for https://api.example.com/v1/items'
+    );
     expect(logs.other.join('\n')).toContain('Error collecting from in1');
   });
 
