@@ -21,12 +21,27 @@ import sys
 import os
 import json
 import time
+from urllib.parse import urlsplit
 
 # Add lib directory to path for dependencies
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'lib'))
 
 import requests
 from splunklib.modularinput import Script, Scheme, Argument, Event
+
+
+def redact_url(url):
+    """scheme://host/path only: a key in the query string or user:pass@ stays out of the log."""
+    p = urlsplit(url)
+    return f"{p.scheme}://{p.hostname}{p.path}" if p.hostname else "<invalid url>"
+
+
+def scrub(text, url):
+    """Drop the query string and credentials of url from an error message."""
+    p = urlsplit(url)
+    for secret in (p.query, p.password, p.username):
+        text = str(text).replace(secret, "<redacted>") if secret else str(text)
+    return text.replace(url, redact_url(url))
 
 
 class RestApiPollingInput(Script):
@@ -91,7 +106,7 @@ class RestApiPollingInput(Script):
             try:
                 self._collect_events(input_name, input_item, ew)
             except Exception as e:
-                ew.log("ERROR", f"Error collecting from {input_name}: {str(e)}")
+                ew.log("ERROR", f"Error collecting from {input_name}: {scrub(e, input_item.get('api_url', ''))}")
 
     def _collect_events(self, input_name, input_item, ew):
         """Collect events from a single input configuration."""
@@ -109,7 +124,8 @@ class RestApiPollingInput(Script):
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
 
-        ew.log("INFO", f"Polling API: {api_url}")
+        safe_url = redact_url(api_url)
+        ew.log("INFO", f"Polling API: {safe_url}")
 
         try:
             response = requests.get(
@@ -139,16 +155,16 @@ class RestApiPollingInput(Script):
                 ew.write_event(event)
                 event_count += 1
 
-            ew.log("INFO", f"Successfully collected {event_count} events from {api_url}")
+            ew.log("INFO", f"Successfully collected {event_count} events from {safe_url}")
 
         except requests.exceptions.Timeout:
-            ew.log("WARN", f"Request timed out after {timeout}s for {api_url}")
+            ew.log("WARN", f"Request timed out after {timeout}s for {safe_url}")
         except requests.exceptions.HTTPError as e:
             ew.log("ERROR", f"HTTP error {e.response.status_code}: {e.response.text[:200]}")
         except requests.exceptions.ConnectionError as e:
-            ew.log("ERROR", f"Connection error for {api_url}: {str(e)}")
+            ew.log("ERROR", f"Connection error for {safe_url}: {scrub(e, api_url)}")
         except json.JSONDecodeError as e:
-            ew.log("ERROR", f"Invalid JSON response from {api_url}: {str(e)}")
+            ew.log("ERROR", f"Invalid JSON response from {safe_url}: {str(e)}")
 
 
 if __name__ == "__main__":
