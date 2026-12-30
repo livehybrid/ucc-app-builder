@@ -274,9 +274,11 @@ def test_advisor_settings_survive(upgrade):
 def test_stored_keys_survive_unchanged_in_storage_passwords(upgrade):
     before, after = upgrade["before"]["passwords"], upgrade["after"]["passwords"]
     assert after.get((APP, "openrouter_api_key")) == ADVISOR_KEY, "the advisor key is gone or changed"
+    # solnlib keeps a UCC credential as numbered entries (ai_provider``splunk_cred_sep``1, a
+    # marker entry after it), so look for the key in any entry of the realm.
     ucc = {k: v for k, v in after.items() if k[0] == UCC_REALM}
-    assert len(ucc) == 1 and UCC_KEY in next(iter(ucc.values())), (
-        f"the AI Provider key in storage/passwords after the upgrade: {sorted(ucc)}")
+    assert any(UCC_KEY in v for v in ucc.values()), (
+        f"the AI Provider key is in no storage/passwords entry after the upgrade: {sorted(ucc)}")
     assert sorted(after) == sorted(before), f"credential entries changed: before {sorted(before)}, after {sorted(after)}"
     assert after == before, "a stored credential decrypts to a different value after the upgrade"
 
