@@ -359,6 +359,13 @@ jobs:
       - name: Integration smoke (MCP tools + ai_config end-to-end)
         run: python tests/integration/splunk_smoke.py
 
+      # L10, last: stores three provider keys, sends them out through the AI chat and the
+      # agent runner (against tests/integration/mock_llm.py), then looks for them in every
+      # log file, _internal/_audit, the other indexes, etc/, the agent job files and KV.
+      - name: Log hygiene (no stored key in any log, index, file or KV row)
+        if: ${{ !cancelled() }}
+        run: python -m pytest tests/integration/test_zz_log_hygiene.py -v -ra -p no:cacheprovider
+
       - name: Splunk container logs on failure
         if: failure()
         run: |
