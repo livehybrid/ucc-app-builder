@@ -198,13 +198,25 @@ def test_agent_job_files_hold_no_key(run):
 
 
 def test_no_secret_in_the_kv_collections(run, splunk):
-    rows = {}
-    for c in COLLECTIONS:
-        st, body = splunk.request("GET", f"{NS}/storage/collections/data/{c}", params={"output_mode": "json"})
-        assert st == 200, f"KV {c} -> {st}"
-        rows[c] = body
+    def read():
+        out = {}
+        for c in COLLECTIONS:
+            st, body = splunk.request("GET", f"{NS}/storage/collections/data/{c}", params={"output_mode": "json"})
+            assert st == 200, f"KV {c} -> {st}"
+            out[c] = body
+        return out
+
+    # The runner writes its trace row as it exits; give the KV store time to show it.
+    deadline = time.time() + 120
+    while True:
+        rows = read()
+        if any(j in rows["ucc_agent_traces"] for j in run["jobs"].values()) or time.time() > deadline:
+            break
+        time.sleep(5)
     traces = rows["ucc_agent_traces"]
-    assert any(j in traces for j in run["jobs"].values()), "positive control: no trace row for this test's agent runs"
+    assert any(j in traces for j in run["jobs"].values()), (
+        f"positive control: no trace row for this test's agent runs {sorted(run['jobs'].values())}; "
+        f"rows: {[r.get('job_id') for r in json.loads(traces)]}")
     for label, secret in SECRETS.items():
         where = [c for c, body in rows.items() if secret in body]
         assert not where, f"{label} is in KV {where}"
