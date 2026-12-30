@@ -290,15 +290,17 @@ jobs:
           included_tags: cloud
           appinspect_expected_failures: .appinspect.expect.yaml
 
-  # LIVE integration: install the built app into a real Splunk (Docker) and run the
-  # smoke test that drives the MCP tool REST handlers + AI-config endpoints end-to-end
-  # through splunkd — proving the in-Splunk path works, in a clean isolated environment.
+  # LIVE integration: install the SHIPPED package (the splunk-app job's artefact, the
+  # tarball AppInspect vets and a tag's publish job attaches to the release) into a real
+  # Splunk (Docker) and run the smoke test that drives the MCP tool REST handlers +
+  # AI-config endpoints end-to-end through splunkd. No second build here: a rebuild would
+  # test a different tarball from the one users install.
   # On the supported floor (10.4) and the newest 10.6, from the shared versions list.
   # The runner per version comes from the same list: 10.4's MongoDB KV store, which
   # this smoke needs, does not start on the ubuntu-24.04 kernel (SERVER-121912).
   splunk-integration:
     name: splunk-integration (${{ matrix.splunk }})
-    needs: splunk-versions
+    needs: [splunk-versions, splunk-app]
     runs-on: ${{ fromJSON(needs.splunk-versions.outputs.runners)[matrix.splunk] }}
     timeout-minutes: 30
     strategy:
@@ -307,70 +309,42 @@ jobs:
         splunk: ${{ fromJSON(needs.splunk-versions.outputs.matrix) }}
     env:
       SPLUNK_PASSWORD: Chang3d-Integr8-Pw
+      PACKAGE: ${{ github.workspace }}/pkg/ucc_app_builder.tar.gz
     steps:
       - uses: actions/checkout@v7
-        with:
-          submodules: true
 
-      - name: Setup Python 3.13 (target interpreter for the vendored stack)
-        uses: actions/setup-python@v7
+      - name: Download the shipped package (splunk-app job artefact)
+        uses: actions/download-artifact@v8
         with:
-          python-version: '3.13'
+          name: ucc_app_builder-splunk-app
+          path: pkg
 
       - name: Setup Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.11'
+          python-version: '3.13'
 
-      - name: Install UCC framework
-        run: pip install --upgrade "splunk-add-on-ucc-framework>=6.5.0"
-
-      # build_agent_app.sh now builds the SPA bundle (no longer committed) → needs Node.
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Build the native Splunk app
-        run: bash splunk-app/deploy/build_agent_app.sh "$RUNNER_TEMP/uccbuild"
-
-      - name: Package tarball
-        run: tar czf "$RUNNER_TEMP/ucc_app_builder.tar.gz" -C "$RUNNER_TEMP/uccbuild" ucc_app_builder
+      - name: Install pytest
+        run: pip install pytest
 
       - name: Start Splunk (Docker)
         env:
           # Docker Hub has no floating 10.6 tag: the shared list resolves each
           # version to its image (10.6 -> newest 10.6.x).
           SPLUNK_IMAGE: splunk/splunk:${{ fromJSON(needs.splunk-versions.outputs.images)[matrix.splunk] }}
-        run: |
-          echo "Splunk image: $SPLUNK_IMAGE"
-          docker run -d --name splunk \
-            -p 8089:8089 \
-            -e SPLUNK_GENERAL_TERMS=--accept-sgt-current-at-splunk-com \
-            -e SPLUNK_START_ARGS=--accept-license \
-            -e SPLUNK_PASSWORD="$SPLUNK_PASSWORD" \
-            "$SPLUNK_IMAGE"
-          echo "Waiting for splunkd to become healthy…"
-          for i in $(seq 1 60); do
-            code=$(curl -k -s -o /dev/null -w "%{http_code}" -u "admin:$SPLUNK_PASSWORD" \
-              https://localhost:8089/services/server/info 2>/dev/null || true)
-            echo "  [$((i*10))s] server/info -> $code"
-            [ "$code" = "200" ] && { echo "splunkd up"; break; }
-            sleep 10
-          done
-          [ "$(curl -k -s -o /dev/null -w '%{http_code}' -u "admin:$SPLUNK_PASSWORD" https://localhost:8089/services/server/info)" = "200" ]
+        run: bash tests/integration/start_splunk.sh
 
-      - name: Install the app + restart
+      - name: Install the shipped package + restart
         run: |
-          docker cp "$RUNNER_TEMP/ucc_app_builder.tar.gz" splunk:/tmp/app.tgz
+          ls -l "$PACKAGE"
+          docker cp "$PACKAGE" splunk:/tmp/app.tgz
           # REST install: splunkd installs the app as itself (avoids docker-exec uid issues).
           curl -k -s --fail -u "admin:$SPLUNK_PASSWORD" \
             https://localhost:8089/services/apps/local \
             -d name=/tmp/app.tgz -d filename=true -d output_mode=json | head -c 300
           echo
           docker restart splunk
-          echo "Waiting for splunkd after restart…"
+          echo "Waiting for splunkd after restart..."
           for i in $(seq 1 60); do
             code=$(curl -k -s -o /dev/null -w "%{http_code}" -u "admin:$SPLUNK_PASSWORD" \
               https://localhost:8089/services/server/info 2>/dev/null || true)
@@ -378,6 +352,9 @@ jobs:
             sleep 10
           done
           [ "$(curl -k -s -o /dev/null -w '%{http_code}' -u "admin:$SPLUNK_PASSWORD" https://localhost:8089/services/server/info)" = "200" ]
+
+      - name: The running app is the shipped package (version, build stamp, app.conf bytes)
+        run: python -m pytest tests/integration/test_installed_package.py -v -ra -p no:cacheprovider
 
       - name: Integration smoke (MCP tools + ai_config end-to-end)
         run: python tests/integration/splunk_smoke.py
